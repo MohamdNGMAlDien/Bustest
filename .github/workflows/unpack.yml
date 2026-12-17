@@ -5,9 +5,6 @@ on:
   push:
     branches:
       - main
-    paths:
-      - "src.zip"
-      - "tests.zip"
 
 permissions:
   contents: write
@@ -24,9 +21,7 @@ jobs:
           if [ -f src.zip ]; then
             mkdir -p src
             unzip -q -o src.zip -d src
-            if [ -d src/src ] && [ -z "$(ls -A src/src 2>/dev/null)" ]; then
-              rmdir src/src
-            elif [ -d src/src ]; then
+            if [ -d src/src ]; then
               cp -rn src/src/. src/
               rm -rf src/src
             fi
@@ -36,9 +31,7 @@ jobs:
           if [ -f tests.zip ]; then
             mkdir -p tests
             unzip -q -o tests.zip -d tests
-            if [ -d tests/tests ] && [ -z "$(ls -A tests/tests 2>/dev/null)" ]; then
-              rmdir tests/tests
-            elif [ -d tests/tests ]; then
+            if [ -d tests/tests ]; then
               cp -rn tests/tests/. tests/
               rm -rf tests/tests
             fi
@@ -54,3 +47,4 @@ jobs:
             git commit -m "Unpack src.zip and tests.zip"
             git push
           fi
+
