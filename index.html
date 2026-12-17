@@ -1,0 +1,1148 @@
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>City Bus Simulator - Phase 1</title>
+    <!-- Tailwind CSS for clean, mobile-first HUD styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js via CDN for 3D Rendering -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Inter Font -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            -webkit-touch-callout: none;
+            -webkit-user-select: none;
+            user-select: none;
+            touch-action: none;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Inter', sans-serif;
+            background-color: #87CEEB;
+        }
+        #game-canvas-container {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        /* Custom pedal & button press effects */
+        .touch-btn {
+            transition: transform 0.08s ease, background-color 0.08s ease, box-shadow 0.08s ease;
+        }
+        .touch-btn:active, .touch-btn.active {
+            transform: scale(0.93);
+            filter: brightness(1.15);
+        }
+        /* Glassmorphism HUD panels */
+        .hud-panel {
+            background: rgba(15, 23, 42, 0.72);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+        }
+    </style>
+</head>
+<body class="text-white">
+
+    <!-- 3D Viewport Container -->
+    <div id="game-canvas-container"></div>
+
+    <!-- ==========================================
+         UI OVERLAY: HUD & CONTROLS (Mobile-first)
+    =========================================== -->
+    <div id="hud-layer" class="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between p-2 sm:p-4">
+
+        <!-- TOP BAR: Trip Info, Speed/Gear, Camera Toggle -->
+        <div class="flex items-start justify-between gap-2 w-full">
+            <!-- Left: Trip Progress -->
+            <div class="hud-panel rounded-2xl px-3 py-2 flex items-center gap-3 pointer-events-auto shadow-lg">
+                <div class="text-center">
+                    <div class="text-[10px] uppercase tracking-wider text-slate-300 font-semibold">Timer</div>
+                    <div id="hud-timer" class="text-sm sm:text-base font-bold tabular-nums text-amber-300">00:00</div>
+                </div>
+                <div class="h-6 w-px bg-white/15"></div>
+                <div class="text-center">
+                    <div class="text-[10px] uppercase tracking-wider text-slate-300 font-semibold">Dist</div>
+                    <div id="hud-distance" class="text-sm sm:text-base font-bold tabular-nums text-sky-300">0m</div>
+                </div>
+                <div class="h-6 w-px bg-white/15"></div>
+                <div class="text-center hidden xs:block">
+                    <div class="text-[10px] uppercase tracking-wider text-slate-300 font-semibold">Pax</div>
+                    <div id="hud-passengers" class="text-sm sm:text-base font-bold tabular-nums text-emerald-300">32</div>
+                </div>
+            </div>
+
+            <!-- Center: Event Toast (Penalties & Alerts) -->
+            <div id="event-toast" class="hud-panel rounded-xl px-4 py-1.5 text-xs sm:text-sm font-bold text-center opacity-0 transition-opacity duration-200 shadow-lg border-red-400/50 text-red-200">
+                Harsh Braking! -5
+            </div>
+
+            <!-- Right: Comfort Score & Camera Switch -->
+            <div class="flex items-center gap-2 pointer-events-auto">
+                <div class="hud-panel rounded-2xl px-3 py-2 flex items-center gap-2 shadow-lg">
+                    <div class="text-right">
+                        <div class="text-[10px] uppercase tracking-wider text-slate-300 font-semibold">Comfort</div>
+                        <div id="hud-comfort" class="text-sm sm:text-base font-bold tabular-nums text-emerald-400">100</div>
+                    </div>
+                </div>
+                <button id="btn-camera" class="hud-panel touch-btn rounded-2xl p-2.5 sm:p-3 flex items-center justify-center shadow-lg hover:bg-slate-800/90 active:bg-slate-700" title="Switch Camera (C)">
+                    <svg class="w-5 h-5 text-sky-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                    </svg>
+                </button>
+            </div>
+        </div>
+
+        <!-- MIDDLE: Traffic Light Status Indicator (appears when approaching red light) -->
+        <div class="flex justify-center">
+            <div id="light-warning" class="hud-panel rounded-full px-4 py-1 text-xs font-bold tracking-wide uppercase flex items-center gap-2 opacity-0 transition-opacity duration-200">
+                <span id="light-dot" class="w-3 h-3 rounded-full bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.9)]"></span>
+                <span id="light-text">Red Light Ahead</span>
+            </div>
+        </div>
+
+        <!-- BOTTOM: Speedometer & Touch Driving Controls -->
+        <div class="flex items-end justify-between gap-2 w-full">
+
+            <!-- Left Controls: Steering Buttons -->
+            <div class="flex items-center gap-2 sm:gap-3 pointer-events-auto">
+                <button id="btn-steer-left" class="hud-panel touch-btn w-16 h-16 sm:w-20 sm:h-20 rounded-2xl flex items-center justify-center shadow-xl border-white/20">
+                    <svg class="w-8 h-8 sm:w-10 sm:h-10 text-white" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+                    </svg>
+                </button>
+                <button id="btn-steer-right" class="hud-panel touch-btn w-16 h-16 sm:w-20 sm:h-20 rounded-2xl flex items-center justify-center shadow-xl border-white/20">
+                    <svg class="w-8 h-8 sm:w-10 sm:h-10 text-white" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Center Dashboard: Speed, Gear, RPM -->
+            <div class="hud-panel rounded-2xl px-4 py-2 flex flex-col items-center min-w-[120px] sm:min-w-[160px] shadow-xl">
+                <div class="flex items-baseline gap-1.5">
+                    <span id="hud-speed" class="text-2xl sm:text-3xl font-extrabold tabular-nums text-white leading-none">0</span>
+                    <span class="text-[10px] sm:text-xs font-semibold text-slate-300 uppercase">km/h</span>
+                </div>
+                <div class="w-full h-1.5 bg-slate-700/80 rounded-full overflow-hidden mt-1.5">
+                    <div id="hud-rpm-bar" class="h-full bg-gradient-to-r from-emerald-400 via-amber-400 to-red-500 transition-all duration-75" style="width: 15%"></div>
+                </div>
+                <div class="flex justify-between w-full mt-1 text-[10px] font-bold text-slate-300">
+                    <span id="hud-gear" class="text-amber-300">G: 1</span>
+                    <span id="hud-rpm">800 RPM</span>
+                </div>
+                <div class="text-[9px] text-slate-400 mt-0.5 hidden sm:block">WASD / Arrows • C: Camera</div>
+            </div>
+
+            <!-- Right Controls: Brake & Throttle Pedals -->
+            <div class="flex items-end gap-2 sm:gap-3 pointer-events-auto">
+                <button id="btn-brake" class="touch-btn w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-red-600/80 border-2 border-red-300/40 backdrop-blur-sm flex flex-col items-center justify-center shadow-xl">
+                    <span class="text-[10px] sm:text-xs font-extrabold uppercase tracking-wider text-white">Brake</span>
+                </button>
+                <button id="btn-throttle" class="touch-btn w-16 h-20 sm:w-20 sm:h-24 rounded-2xl bg-emerald-600/80 border-2 border-emerald-300/40 backdrop-blur-sm flex flex-col items-center justify-center shadow-xl">
+                    <span class="text-[10px] sm:text-xs font-extrabold uppercase tracking-wider text-white">Gas</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==========================================
+         END-OF-TRIP SCORE BREAKDOWN MODAL
+    =========================================== -->
+    <div id="summary-modal" class="fixed inset-0 z-30 bg-slate-950/80 backdrop-blur-md hidden items-center justify-center p-4">
+        <div class="bg-slate-900 border border-white/15 rounded-3xl max-w-md w-full p-5 sm:p-6 shadow-2xl text-white">
+            <div class="text-center mb-4">
+                <div class="inline-block px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 text-xs font-bold uppercase tracking-wider mb-2">Trip Complete</div>
+                <h2 class="text-2xl font-extrabold">Driver Evaluation</h2>
+                <div id="summary-grade" class="text-4xl font-black text-emerald-400 mt-1">A</div>
+            </div>
+
+            <div class="space-y-2.5 text-sm bg-slate-800/60 rounded-2xl p-4 border border-white/5">
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-300">Comfort (Smoothness)</span>
+                    <span id="score-comfort" class="font-bold text-emerald-300">100 / 100</span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-300">Safety (Collisions/Road)</span>
+                    <span id="score-safety" class="font-bold text-sky-300">100 / 100</span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-300">Traffic Rules (Speed/Lights)</span>
+                    <span id="score-rules" class="font-bold text-amber-300">100 / 100</span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-300">Punctuality (Arrival Time)</span>
+                    <span id="score-punctuality" class="font-bold text-purple-300">100 / 100</span>
+                </div>
+                <div class="h-px bg-white/10 my-2"></div>
+                <div class="flex justify-between items-center text-base">
+                    <span class="font-bold">Total Score</span>
+                    <span id="score-total" class="font-extrabold text-amber-400">100 / 100</span>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2 mt-3 text-xs text-slate-300 text-center">
+                <div class="bg-slate-800/40 rounded-xl p-2">
+                    <div class="text-slate-400">Trip Time</div>
+                    <div id="summary-time" class="font-bold text-white text-sm">00:00</div>
+                </div>
+                <div class="bg-slate-800/40 rounded-xl p-2">
+                    <div class="text-slate-400">Target Window</div>
+                    <div id="summary-target" class="font-bold text-white text-sm">45s - 65s</div>
+                </div>
+            </div>
+
+            <button id="btn-play-again" class="touch-btn mt-5 w-full py-3.5 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-extrabold text-base shadow-lg">
+                Play Again
+            </button>
+        </div>
+    </div>
+
+    <!-- ==========================================
+         GAME ARCHITECTURE (MODULAR SECTIONS)
+    =========================================== -->
+    <script>
+    /**
+     * ========================================================================
+     * 1. CONFIG: All tuning values in one place with plain-language comments
+     * Adjust these numbers to change how heavy, fast, or bouncy the bus feels.
+     * ========================================================================
+     */
+    const CONFIG = {
+        bus: {
+            massKg: 12000,               // Heavy city bus weight (in kg)
+            length: 10.5,                // Length of the bus in meters
+            width: 2.55,                 // Width of the bus in meters
+            height: 3.1,                 // Height of the bus in meters
+            centerOfGravityY: 1.45,      // High center of gravity makes the bus lean in turns
+            maxSteerAngle: 0.52,         // Max wheel turn angle (~30 degrees) in radians
+            steerSpeed: 1.8,             // How quickly the driver turns the steering wheel
+            steerReturnSpeed: 2.4,       // How quickly the wheel straightens itself
+            wheelbase: 5.8,              // Distance between front and rear axles
+            dragCoefficient: 0.65,       // Air resistance pushing against the bus
+            rollingResistance: 0.015,    // Tire friction against the asphalt
+            maxSpeedKmh: 65,             // Speed limiter for city bus safety
+            brakeForce: 42000,           // Progressive braking strength (Newtons)
+            idleRpm: 750,                // Engine speed when stopped
+            redlineRpm: 2600,            // Max engine RPM before shifting up
+            // Gear ratios: higher number = more acceleration, lower top speed
+            gearRatios: [0, 4.2, 2.6, 1.75, 1.25, 0.95],
+            finalDriveRatio: 3.9,        // Rear axle multiplier
+            // Simple engine torque curve [RPM, Torque in Nm]
+            torqueCurve: [
+                { rpm: 700,  nm: 450 },
+                { rpm: 1200, nm: 780 },
+                { rpm: 1600, nm: 920 },
+                { rpm: 2100, nm: 840 },
+                { rpm: 2600, nm: 620 }
+            ],
+            // Suspension & body roll visual tuning
+            bodyRollFactor: 0.032,       // How much the bus leans sideways in turns
+            bodyPitchFactor: 0.016,      // How much the nose dips on braking / lifts on gas
+            suspensionStiffness: 7.5,    // Higher = stiffer, lower = softer/bouncier feel
+            suspensionDamping: 0.85      // Reduces endless bouncing
+        },
+        road: {
+            laneWidth: 4.2,              // Width of a single driving lane in meters
+            lanes: 2,                    // 2-lane looped road
+            speedLimitKmh: 50,           // Legal speed limit for scoring
+            offRoadGraceMeters: 1.2,     // Extra shoulder before counting as off-road
+            trackSamples: 260            // Smoothness of the spline road mesh
+        },
+        trip: {
+            passengers: 32,              // Number of passengers aboard
+            targetTimeMinSec: 45,        // Earliest arrival for full punctuality points
+            targetTimeMaxSec: 70,        // Latest arrival for full punctuality points
+            destinationLapFraction: 0.85 // Finish arch located 85% around the loop
+        },
+        scoring: {
+            lateralGThreshold: 0.32,     // Turning force that triggers comfort penalty
+            harshBrakeAccel: -3.8,       // m/s² threshold for harsh braking
+            harshAccelThreshold: 3.2,    // m/s² threshold for harsh acceleration
+            speedGraceKmh: 5             // Grace buffer above speed limit
+        },
+        traffic: {
+            carCount: 6,                 // Number of AI cars (kept low for 30+ FPS mobile)
+            carSpeedMs: 11,              // Base cruising speed (~40 km/h)
+            lightCycleSec: { green: 10, yellow: 3, red: 8 }
+        }
+    };
+
+    /**
+     * ========================================================================
+     * 2. RoadNetwork: Spline-based looped road with 2 lanes & reusable data
+     * Real maps can be loaded later by swapping out the controlPoints array.
+     * ========================================================================
+     */
+    class RoadNetwork {
+        constructor(scene) {
+            this.scene = scene;
+            // Control points defining a smooth closed loop (X, Y, Z)
+            this.controlPoints = [
+                new THREE.Vector3(0, 0, 0),
+                new THREE.Vector3(0, 0, -90),
+                new THREE.Vector3(55, 0, -145),
+                new THREE.Vector3(140, 0, -135),
+                new THREE.Vector3(185, 0, -60),
+                new THREE.Vector3(165, 0, 35),
+                new THREE.Vector3(95, 0, 80),
+                new THREE.Vector3(20, 0, 65)
+            ];
+            this.curve = new THREE.CatmullRomCurve3(this.controlPoints, true, 'catmullrom', 0.5);
+            this.totalLength = this.curve.getLength();
+            this.roadWidth = CONFIG.road.laneWidth * CONFIG.road.lanes;
+            this.halfWidth = this.roadWidth / 2;
+            this.samples = this.curve.getSpacedPoints(CONFIG.road.trackSamples);
+
+            this.buildRoadMesh();
+            this.buildStartAndDestinationArches();
+        }
+
+        // Helper: Get position & forward tangent at fraction t (0..1)
+        getPointAndTangent(t) {
+            const clampedT = ((t % 1) + 1) % 1;
+            const pos = this.curve.getPointAt(clampedT);
+            const tan = this.curve.getTangentAt(clampedT).normalize();
+            const right = new THREE.Vector3().crossVectors(tan, new THREE.Vector3(0, 1, 0)).normalize();
+            return { pos, tan, right };
+        }
+
+        // Helper: Find closest distance from any world position to the road centerline
+        getDistanceToRoad(worldPos) {
+            let minDistSq = Infinity;
+            let closestIdx = 0;
+            for (let i = 0; i < this.samples.length; i++) {
+                const dx = worldPos.x - this.samples[i].x;
+                const dz = worldPos.z - this.samples[i].z;
+                const dSq = dx * dx + dz * dz;
+                if (dSq < minDistSq) {
+                    minDistSq = dSq;
+                    closestIdx = i;
+                }
+            }
+            return {
+                distance: Math.sqrt(minDistSq),
+                t: closestIdx / this.samples.length
+            };
+        }
+
+        buildRoadMesh() {
+            const n = CONFIG.road.trackSamples;
+            const positions = [];
+            const indices = [];
+            const dashPositions = [];
+            const dashIndices = [];
+
+            for (let i = 0; i <= n; i++) {
+                const t = i / n;
+                const { pos, right } = this.getPointAndTangent(t);
+
+                // Left and right edges of asphalt road
+                const left = pos.clone().addScaledVector(right, -this.halfWidth);
+                const rght = pos.clone().addScaledVector(right, this.halfWidth);
+                positions.push(left.x, 0.02, left.z, rght.x, 0.02, rght.z);
+
+                if (i < n) {
+                    const base = i * 2;
+                    indices.push(base, base + 2, base + 1, base + 1, base + 2, base + 3);
+                }
+
+                // Dashed center lane line
+                if (i < n && i % 2 === 0) {
+                    const next = this.getPointAndTangent((i + 0.6) / n);
+                    const w = 0.16;
+                    const p1 = pos.clone().addScaledVector(right, -w);
+                    const p2 = pos.clone().addScaledVector(right, w);
+                    const p3 = next.pos.clone().addScaledVector(next.right, -w);
+                    const p4 = next.pos.clone().addScaledVector(next.right, w);
+                    const dBase = dashPositions.length / 3;
+                    dashPositions.push(
+                        p1.x, 0.04, p1.z,
+                        p2.x, 0.04, p2.z,
+                        p3.x, 0.04, p3.z,
+                        p4.x, 0.04, p4.z
+                    );
+                    dashIndices.push(dBase, dBase + 2, dBase + 1, dBase + 1, dBase + 2, dBase + 3);
+                }
+            }
+
+            const roadGeo = new THREE.BufferGeometry();
+            roadGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+            roadGeo.setIndex(indices);
+            roadGeo.computeVertexNormals();
+            const roadMat = new THREE.MeshLambertMaterial({ color: 0x3b4252 });
+            this.scene.add(new THREE.Mesh(roadGeo, roadMat));
+
+            const dashGeo = new THREE.BufferGeometry();
+            dashGeo.setAttribute('position', new THREE.Float32BufferAttribute(dashPositions, 3));
+            dashGeo.setIndex(dashIndices);
+            const dashMat = new THREE.MeshBasicMaterial({ color: 0xf1f5f9 });
+            this.scene.add(new THREE.Mesh(dashGeo, dashMat));
+        }
+
+        buildStartAndDestinationArches() {
+            const createArch = (t, colorHex) => {
+                const { pos, tan } = this.getPointAndTangent(t);
+                const group = new THREE.Group();
+                group.position.copy(pos);
+                group.rotation.y = Math.atan2(tan.x, tan.z);
+
+                const pillarGeo = new THREE.BoxGeometry(0.8, 6.5, 0.8);
+                const mat = new THREE.MeshLambertMaterial({ color: colorHex });
+                const leftPillar = new THREE.Mesh(pillarGeo, mat);
+                leftPillar.position.set(-this.halfWidth - 0.8, 3.25, 0);
+                const rightPillar = new THREE.Mesh(pillarGeo, mat);
+                rightPillar.position.set(this.halfWidth + 0.8, 3.25, 0);
+
+                const beamGeo = new THREE.BoxGeometry(this.roadWidth + 2.4, 1.2, 0.9);
+                const beam = new THREE.Mesh(beamGeo, mat);
+                beam.position.set(0, 6.2, 0);
+
+                group.add(leftPillar, rightPillar, beam);
+                this.scene.add(group);
+                return pos.clone();
+            };
+
+            // Start Terminal Arch (Blue)
+            this.startPos = createArch(0.0, 0x2563eb);
+            // Destination Arch (Emerald Green)
+            this.destPos = createArch(CONFIG.trip.destinationLapFraction, 0x10b981);
+        }
+    }
+
+    /**
+     * ========================================================================
+     * 3. InputManager: Smoothed steering, mobile touch buttons, & keyboard
+     * ========================================================================
+     */
+    class InputManager {
+        constructor() {
+            this.rawSteer = 0;      // -1 (left) to +1 (right)
+            this.steer = 0;         // Smoothed steering angle (-1 to +1)
+            this.throttle = 0;      // 0 to 1
+            this.brake = 0;         // 0 to 1
+            this.cameraToggleRequested = false;
+
+            this.keys = {};
+            this.touch = { left: false, right: false, throttle: false, brake: false };
+
+            this.bindKeyboard();
+            this.bindTouchUI();
+        }
+
+        bindKeyboard() {
+            window.addEventListener('keydown', (e) => {
+                if (e.repeat) return;
+                this.keys[e.code] = true;
+                if (e.code === 'KeyC') this.cameraToggleRequested = true;
+            });
+            window.addEventListener('keyup', (e) => {
+                this.keys[e.code] = false;
+            });
+        }
+
+        bindTouchUI() {
+            const bindHold = (id, key) => {
+                const el = document.getElementById(id);
+                if (!el) return;
+                const onStart = (e) => { e.preventDefault(); this.touch[key] = true; el.classList.add('active'); };
+                const onEnd = (e) => { e.preventDefault(); this.touch[key] = false; el.classList.remove('active'); };
+                el.addEventListener('pointerdown', onStart);
+                el.addEventListener('pointerup', onEnd);
+                el.addEventListener('pointerleave', onEnd);
+                el.addEventListener('pointercancel', onEnd);
+            };
+
+            bindHold('btn-steer-left', 'left');
+            bindHold('btn-steer-right', 'right');
+            bindHold('btn-throttle', 'throttle');
+            bindHold('btn-brake', 'brake');
+
+            const camBtn = document.getElementById('btn-camera');
+            if (camBtn) {
+                camBtn.addEventListener('click', () => { this.cameraToggleRequested = true; });
+            }
+        }
+
+        update(dt) {
+            const left = this.keys['ArrowLeft'] || this.keys['KeyA'] || this.touch.left;
+            const right = this.keys['ArrowRight'] || this.keys['KeyD'] || this.touch.right;
+            const gas = this.keys['ArrowUp'] || this.keys['KeyW'] || this.touch.throttle;
+            const brk = this.keys['ArrowDown'] || this.keys['KeyS'] || this.keys['Space'] || this.touch.brake;
+
+            this.rawSteer = (left ? 1 : 0) + (right ? -1 : 0);
+
+            // Smooth steering input so turns feel heavy and professional
+            const rate = this.rawSteer !== 0 ? CONFIG.bus.steerSpeed : CONFIG.bus.steerReturnSpeed;
+            this.steer += (this.rawSteer - this.steer) * Math.min(1, rate * dt * 2.5);
+
+            // Progressive throttle and brake ramp-up
+            const targetGas = gas ? 1 : 0;
+            const targetBrk = brk ? 1 : 0;
+            this.throttle += (targetGas - this.throttle) * Math.min(1, dt * 6);
+            this.brake += (targetBrk - this.brake) * Math.min(1, dt * 7);
+        }
+
+        consumeCameraToggle() {
+            if (this.cameraToggleRequested) {
+                this.cameraToggleRequested = false;
+                return true;
+            }
+            return false;
+        }
+    }
+
+    /**
+     * ========================================================================
+     * 4. BusPhysics: Heavy mass, torque curve, auto gearbox, body roll & pitch
+     * ========================================================================
+     */
+    class BusPhysics {
+        constructor(scene, startPos, startTangent) {
+            this.scene = scene;
+            this.reset(startPos, startTangent);
+            this.buildBusModel();
+        }
+
+        reset(startPos, startTangent) {
+            this.pos = startPos.clone();
+            this.heading = Math.atan2(startTangent.x, startTangent.z);
+            this.speed = 0;          // m/s
+            this.longAccel = 0;      // m/s² (forward acceleration)
+            this.latG = 0;           // Lateral G-force in turns
+            this.gear = 1;
+            this.rpm = CONFIG.bus.idleRpm;
+            this.wheelSpin = 0;
+            this.steerAngle = 0;
+
+            // Body roll & pitch animation state
+            this.bodyRoll = 0;
+            this.bodyPitch = 0;
+        }
+
+        // Interpolate engine torque from CONFIG.bus.torqueCurve
+        getTorqueAtRpm(rpm) {
+            const curve = CONFIG.bus.torqueCurve;
+            if (rpm <= curve[0].rpm) return curve[0].nm;
+            for (let i = 0; i < curve.length - 1; i++) {
+                if (rpm >= curve[i].rpm && rpm <= curve[i + 1].rpm) {
+                    const t = (rpm - curve[i].rpm) / (curve[i + 1].rpm - curve[i].rpm);
+                    return curve[i].nm + (curve[i + 1].nm - curve[i].nm) * t;
+                }
+            }
+            return curve[curve.length - 1].nm;
+        }
+
+        update(dt, input) {
+            const cfg = CONFIG.bus;
+            this.steerAngle = input.steer * cfg.maxSteerAngle;
+
+            // Calculate wheel RPM and engine RPM
+            const wheelCircumference = 2 * Math.PI * 0.5;
+            const wheelRpm = (Math.abs(this.speed) / wheelCircumference) * 60;
+            const ratio = cfg.gearRatios[this.gear] * cfg.finalDriveRatio;
+            const targetRpm = Math.max(cfg.idleRpm, Math.min(cfg.redlineRpm + 100, wheelRpm * ratio));
+            this.rpm += (targetRpm - this.rpm) * Math.min(1, dt * 8);
+
+            // Automatic gearbox shifting
+            if (this.rpm > cfg.redlineRpm - 180 && this.gear < cfg.gearRatios.length - 1) {
+                this.gear++;
+            } else if (this.rpm < 1150 && this.gear > 1) {
+                this.gear--;
+            }
+
+            // Drive force from engine torque
+            const engineTorque = this.getTorqueAtRpm(this.rpm) * input.throttle;
+            let driveForce = (engineTorque * ratio) / 0.5;
+
+            // Speed limiter
+            const speedKmh = this.speed * 3.6;
+            if (speedKmh >= cfg.maxSpeedKmh) driveForce = 0;
+
+            // Resistance & braking forces
+            const dragForce = 0.5 * 1.225 * cfg.dragCoefficient * (cfg.width * cfg.height) * this.speed * Math.abs(this.speed);
+            const rollingForce = this.speed !== 0 ? cfg.rollingResistance * cfg.massKg * 9.81 * Math.sign(this.speed) : 0;
+            const brakeForce = input.brake * cfg.brakeForce * (this.speed > 0.05 ? 1 : 0);
+
+            const netForce = driveForce - dragForce - rollingForce - brakeForce;
+            this.longAccel = netForce / cfg.massKg;
+
+            this.speed += this.longAccel * dt;
+            if (this.speed < 0) this.speed = 0;
+            if (this.speed < 0.08 && input.throttle < 0.05) {
+                this.speed = 0;
+                this.longAccel = 0;
+            }
+
+            // Bicycle steering model
+            const yawRate = (this.speed / cfg.wheelbase) * Math.tan(this.steerAngle);
+            this.heading += yawRate * dt;
+
+            // Move bus forward
+            this.pos.x += Math.sin(this.heading) * this.speed * dt;
+            this.pos.z += Math.cos(this.heading) * this.speed * dt;
+
+            // Calculate lateral acceleration (in G) for comfort scoring & body roll
+            const latAccel = this.speed * yawRate;
+            this.latG = Math.abs(latAccel) / 9.81;
+
+            // Soft suspension body roll & pitch
+            const targetRoll = THREE.MathUtils.clamp(-latAccel * cfg.bodyRollFactor, -0.14, 0.14);
+            const targetPitch = THREE.MathUtils.clamp(this.longAccel * cfg.bodyPitchFactor, -0.07, 0.07);
+            this.bodyRoll += (targetRoll - this.bodyRoll) * Math.min(1, cfg.suspensionStiffness * dt);
+            this.bodyPitch += (targetPitch - this.bodyPitch) * Math.min(1, cfg.suspensionStiffness * dt);
+
+            this.wheelSpin += (this.speed * dt) / 0.5;
+            this.syncMesh();
+        }
+
+        buildBusModel() {
+            this.root = new THREE.Group();
+            this.bodyGroup = new THREE.Group(); // Tilts for roll/pitch
+            this.bodyGroup.position.y = 0.55;
+            this.root.add(this.bodyGroup);
+
+            // Yellow & Blue low-poly city bus chassis
+            const lowerMat = new THREE.MeshLambertMaterial({ color: 0xfacc15 }); // City yellow
+            const upperMat = new THREE.MeshLambertMaterial({ color: 0x1d4ed8 }); // Transit blue
+            const glassMat = new THREE.MeshLambertMaterial({ color: 0x93c5fd });
+
+            const lowerBody = new THREE.Mesh(new THREE.BoxGeometry(2.55, 1.15, 10.5), lowerMat);
+            lowerBody.position.y = 0.6;
+            const upperBody = new THREE.Mesh(new THREE.BoxGeometry(2.5, 1.25, 10.3), upperMat);
+            upperBody.position.y = 1.75;
+            const windshield = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.95, 0.15), glassMat);
+            windshield.position.set(0, 1.75, 5.15);
+
+            // Roof AC unit
+            const acUnit = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.35, 2.2), new THREE.MeshLambertMaterial({ color: 0xe2e8f0 }));
+            acUnit.position.set(0, 2.52, -0.5);
+
+            this.bodyGroup.add(lowerBody, upperBody, windshield, acUnit);
+
+            // Wheels
+            this.wheels = [];
+            const wheelGeo = new THREE.CylinderGeometry(0.5, 0.5, 0.38, 12);
+            wheelGeo.rotateZ(Math.PI / 2);
+            const wheelMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+            const positions = [
+                [-1.3, 0.5,  3.1], [1.3, 0.5,  3.1], // Front left/right
+                [-1.3, 0.5, -2.7], [1.3, 0.5, -2.7]  // Rear left/right
+            ];
+            positions.forEach(([x, y, z], idx) => {
+                const pivot = new THREE.Group();
+                pivot.position.set(x, y, z);
+                const mesh = new THREE.Mesh(wheelGeo, wheelMat);
+                pivot.add(mesh);
+                this.root.add(pivot);
+                this.wheels.push({ pivot, mesh, isFront: idx < 2 });
+            });
+
+            this.scene.add(this.root);
+            this.syncMesh();
+        }
+
+        syncMesh() {
+            this.root.position.copy(this.pos);
+            this.root.rotation.y = this.heading;
+            this.bodyGroup.rotation.z = this.bodyRoll;
+            this.bodyGroup.rotation.x = this.bodyPitch;
+
+            this.wheels.forEach(w => {
+                w.mesh.rotation.x = this.wheelSpin;
+                if (w.isFront) w.pivot.rotation.y = this.steerAngle;
+            });
+        }
+
+        getSpeedKmh() {
+            return this.speed * 3.6;
+        }
+    }
+
+    /**
+     * ========================================================================
+     * 5. CameraController: Driver's View & Chase View with subtle motion
+     * ========================================================================
+     */
+    class CameraController {
+        constructor(camera) {
+            this.camera = camera;
+            this.mode = 'chase'; // 'chase' | 'driver'
+            this.currentPos = new THREE.Vector3();
+            this.currentLook = new THREE.Vector3();
+            this.bobTime = 0;
+        }
+
+        toggleMode() {
+            this.mode = this.mode === 'chase' ? 'driver' : 'chase';
+        }
+
+        update(dt, bus) {
+            this.bobTime += dt * (2 + bus.speed * 0.4);
+            const bobY = Math.sin(this.bobTime) * Math.min(0.05, bus.speed * 0.004);
+
+            const forward = new THREE.Vector3(Math.sin(bus.heading), 0, Math.cos(bus.heading));
+            const desiredPos = new THREE.Vector3();
+            const desiredLook = new THREE.Vector3();
+
+            if (this.mode === 'chase') {
+                desiredPos.copy(bus.pos).addScaledVector(forward, -15.5);
+                desiredPos.y += 6.2 + bobY * 0.5;
+                desiredLook.copy(bus.pos).addScaledVector(forward, 10);
+                desiredLook.y += 1.6;
+                this.currentPos.lerp(desiredPos, Math.min(1, dt * 6));
+                this.currentLook.lerp(desiredLook, Math.min(1, dt * 8));
+            } else {
+                // Driver's cockpit view (slightly left of center)
+                const right = new THREE.Vector3(Math.cos(bus.heading), 0, -Math.sin(bus.heading));
+                desiredPos.copy(bus.pos)
+                    .addScaledVector(forward, 4.35)
+                    .addScaledVector(right, -0.65);
+                desiredPos.y += 2.35 + bobY;
+                desiredLook.copy(desiredPos).addScaledVector(forward, 25);
+                desiredLook.y -= 0.25;
+                this.currentPos.copy(desiredPos);
+                this.currentLook.copy(desiredLook);
+            }
+
+            this.camera.position.copy(this.currentPos);
+            this.camera.lookAt(this.currentLook);
+        }
+    }
+
+    /**
+     * ========================================================================
+     * 6. ScoringEngine: Deterministic, event-based scoring for Phase 2 sync
+     * ========================================================================
+     */
+    class ScoringEngine {
+        constructor(onPenaltyCallback) {
+            this.onPenalty = onPenaltyCallback;
+            this.reset();
+        }
+
+        reset() {
+            this.comfort = 100;
+            this.safety = 100;
+            this.rules = 100;
+            this.punctuality = 100;
+            this.events = [];
+            this.cooldowns = {};
+        }
+
+        triggerEvent(category, reason, penalty, cooldownSec = 2.0) {
+            const now = performance.now() / 1000;
+            if (this.cooldowns[reason] && now - this.cooldowns[reason] < cooldownSec) return;
+            this.cooldowns[reason] = now;
+
+            this[category] = Math.max(0, this[category] - penalty);
+            this.events.push({ time: now, category, reason, penalty });
+            if (this.onPenalty) this.onPenalty(reason, penalty);
+        }
+
+        evaluateFrame(bus, roadDist, lightState, nearLight) {
+            const sc = CONFIG.scoring;
+            const speedKmh = bus.getSpeedKmh();
+
+            // Comfort checks
+            if (bus.latG > sc.lateralGThreshold && speedKmh > 12) {
+                this.triggerEvent('comfort', 'Hard Turn (High G)', 4, 1.8);
+            }
+            if (bus.longAccel < sc.harshBrakeAccel) {
+                this.triggerEvent('comfort', 'Harsh Braking', 5, 1.5);
+            }
+            if (bus.longAccel > sc.harshAccelThreshold) {
+                this.triggerEvent('comfort', 'Harsh Acceleration', 3, 1.8);
+            }
+
+            // Safety checks
+            const maxAllowedDist = (CONFIG.road.laneWidth * CONFIG.road.lanes) / 2 + CONFIG.road.offRoadGraceMeters;
+            if (roadDist > maxAllowedDist) {
+                this.triggerEvent('safety', 'Off Road', 6, 1.5);
+            }
+
+            // Traffic rules checks
+            if (speedKmh > CONFIG.road.speedLimitKmh + sc.speedGraceKmh) {
+                this.triggerEvent('rules', 'Speeding', 4, 2.0);
+            }
+            if (nearLight && lightState === 'red' && speedKmh > 8) {
+                this.triggerEvent('rules', 'Red Light Violation', 15, 4.0);
+            }
+        }
+
+        finalize(tripTimeSec) {
+            const minT = CONFIG.trip.targetTimeMinSec;
+            const maxT = CONFIG.trip.targetTimeMaxSec;
+            if (tripTimeSec < minT) {
+                this.punctuality = Math.max(40, Math.round(100 - (minT - tripTimeSec) * 2));
+            } else if (tripTimeSec > maxT) {
+                this.punctuality = Math.max(20, Math.round(100 - (tripTimeSec - maxT) * 2.5));
+            } else {
+                this.punctuality = 100;
+            }
+            const total = Math.round((this.comfort + this.safety + this.rules + this.punctuality) / 4);
+            let grade = 'A';
+            if (total < 60) grade = 'D';
+            else if (total < 75) grade = 'C';
+            else if (total < 90) grade = 'B';
+
+            return {
+                comfort: this.comfort,
+                safety: this.safety,
+                rules: this.rules,
+                punctuality: this.punctuality,
+                total,
+                grade
+            };
+        }
+    }
+
+    /**
+     * ========================================================================
+     * 7. TrafficManager: Low-poly AI cars + Traffic Light Pole
+     * ========================================================================
+     */
+    class TrafficManager {
+        constructor(scene, road) {
+            this.scene = scene;
+            this.road = road;
+            this.cars = [];
+            this.lightT = 0.42; // Location of traffic light along the spline
+            this.lightTimer = 0;
+            this.lightState = 'green';
+
+            this.buildTrafficLight();
+            this.spawnCars();
+        }
+
+        buildTrafficLight() {
+            const { pos, right } = this.road.getPointAndTangent(this.lightT);
+            this.lightPos = pos.clone();
+
+            const poleGroup = new THREE.Group();
+            poleGroup.position.copy(pos).addScaledVector(right, this.road.halfWidth + 1.2);
+
+            const pole = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.15, 0.18, 5.2, 8),
+                new THREE.MeshLambertMaterial({ color: 0x334155 })
+            );
+            pole.position.y = 2.6;
+            const box = new THREE.Mesh(
+                new THREE.BoxGeometry(0.6, 1.5, 0.6),
+                new THREE.MeshLambertMaterial({ color: 0x0f172a })
+            );
+            box.position.y = 5.0;
+
+            this.bulbMat = new THREE.MeshBasicMaterial({ color: 0x22c55e });
+            const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 10), this.bulbMat);
+            bulb.position.set(0, 5.0, 0.32);
+
+            poleGroup.add(pole, box, bulb);
+            this.scene.add(poleGroup);
+        }
+
+        spawnCars() {
+            const carGeo = new THREE.BoxGeometry(1.9, 1.1, 4.1);
+            const colors = [0xef4444, 0xf8fafc, 0x3b82f6, 0x10b981, 0xf97316, 0x94a3b8];
+            for (let i = 0; i < CONFIG.traffic.carCount; i++) {
+                const mat = new THREE.MeshLambertMaterial({ color: colors[i % colors.length] });
+                const mesh = new THREE.Mesh(carGeo, mat);
+                const t = ((i + 0.5) / CONFIG.traffic.carCount) % 1;
+                const laneOffset = (i % 2 === 0 ? 1 : -1) * (CONFIG.road.laneWidth * 0.5);
+                this.scene.add(mesh);
+                this.cars.push({ mesh, t, laneOffset, speed: CONFIG.traffic.carSpeedMs * (i % 2 === 0 ? 1 : -0.9) });
+            }
+        }
+
+        update(dt, busPos) {
+            // Traffic light cycle
+            this.lightTimer += dt;
+            const cyc = CONFIG.traffic.lightCycleSec;
+            const total = cyc.green + cyc.yellow + cyc.red;
+            const phase = this.lightTimer % total;
+            if (phase < cyc.green) {
+                this.lightState = 'green';
+                this.bulbMat.color.setHex(0x22c55e);
+            } else if (phase < cyc.green + cyc.yellow) {
+                this.lightState = 'yellow';
+                this.bulbMat.color.setHex(0xeab308);
+            } else {
+                this.lightState = 'red';
+                this.bulbMat.color.setHex(0xef4444);
+            }
+
+            // Update AI cars & check simple bus collision
+            let collided = false;
+            this.cars.forEach(car => {
+                car.t = (car.t + (car.speed * dt) / this.road.totalLength + 1) % 1;
+                const { pos, tan, right } = this.road.getPointAndTangent(car.t);
+                car.mesh.position.copy(pos).addScaledVector(right, car.laneOffset);
+                car.mesh.position.y = 0.6;
+                car.mesh.rotation.y = Math.atan2(tan.x, tan.z);
+
+                if (car.mesh.position.distanceTo(busPos) < 3.8) {
+                    collided = true;
+                }
+            });
+
+            const distToLight = busPos.distanceTo(this.lightPos);
+            return {
+                collided,
+                lightState: this.lightState,
+                distToLight,
+                nearLight: distToLight < 10
+            };
+        }
+    }
+
+    /**
+     * ========================================================================
+     * 8. NetworkingStub: Empty interface prepared for Phase 2 Colyseus sync
+     * ========================================================================
+     */
+    class NetworkingStub {
+        connect(roomId) { /* Phase 2: Connect to Colyseus server */ }
+        sendBusState(pos, heading, speed, steer) { /* Phase 2: Send input/state */ }
+        reportScoreEvent(event) { /* Phase 2: Server-side validation */ }
+    }
+
+    /**
+     * ========================================================================
+     * 9. UIController: Updates HUD & Score Breakdown modal
+     * ========================================================================
+     */
+    class UIController {
+        constructor(onPlayAgain) {
+            this.els = {
+                timer: document.getElementById('hud-timer'),
+                distance: document.getElementById('hud-distance'),
+                passengers: document.getElementById('hud-passengers'),
+                comfort: document.getElementById('hud-comfort'),
+                speed: document.getElementById('hud-speed'),
+                rpmBar: document.getElementById('hud-rpm-bar'),
+                rpm: document.getElementById('hud-rpm'),
+                gear: document.getElementById('hud-gear'),
+                toast: document.getElementById('event-toast'),
+                lightWarning: document.getElementById('light-warning'),
+                lightDot: document.getElementById('light-dot'),
+                lightText: document.getElementById('light-text'),
+                modal: document.getElementById('summary-modal')
+            };
+            this.toastTimeout = null;
+            document.getElementById('btn-play-again').addEventListener('click', () => {
+                this.els.modal.classList.add('hidden');
+                this.els.modal.classList.remove('flex');
+                onPlayAgain();
+            });
+        }
+
+        showPenaltyToast(reason, penalty) {
+            this.els.toast.textContent = `${reason} -${penalty}`;
+            this.els.toast.classList.remove('opacity-0');
+            clearTimeout(this.toastTimeout);
+            this.toastTimeout = setTimeout(() => {
+                this.els.toast.classList.add('opacity-0');
+            }, 1500);
+        }
+
+        updateHUD(bus, tripTimeSec, distRemainingM, scoring, lightState, distToLight) {
+            const mins = Math.floor(tripTimeSec / 60).toString().padStart(2, '0');
+            const secs = Math.floor(tripTimeSec % 60).toString().padStart(2, '0');
+            this.els.timer.textContent = `${mins}:${secs}`;
+            this.els.distance.textContent = `${Math.max(0, Math.round(distRemainingM))}m`;
+            this.els.passengers.textContent = CONFIG.trip.passengers;
+            this.els.comfort.textContent = scoring.comfort;
+
+            const speedKmh = Math.round(bus.getSpeedKmh());
+            this.els.speed.textContent = speedKmh;
+            this.els.gear.textContent = `G: ${bus.gear}`;
+            this.els.rpm.textContent = `${Math.round(bus.rpm)} RPM`;
+            const rpmPct = Math.min(100, Math.max(10, ((bus.rpm - CONFIG.bus.idleRpm) / (CONFIG.bus.redlineRpm - CONFIG.bus.idleRpm)) * 100));
+            this.els.rpmBar.style.width = `${rpmPct}%`;
+
+            // Show traffic light indicator when within 45m
+            if (distToLight < 45) {
+                this.els.lightWarning.classList.remove('opacity-0');
+                const colorClass = lightState === 'red' ? 'bg-red-500' : (lightState === 'yellow' ? 'bg-amber-400' : 'bg-emerald-400');
+                this.els.lightDot.className = `w-3 h-3 rounded-full ${colorClass}`;
+                this.els.lightText.textContent = `${lightState.toUpperCase()} LIGHT (${Math.round(distToLight)}m)`;
+            } else {
+                this.els.lightWarning.classList.add('opacity-0');
+            }
+        }
+
+        showSummary(results, tripTimeSec) {
+            document.getElementById('summary-grade').textContent = results.grade;
+            document.getElementById('score-comfort').textContent = `${results.comfort} / 100`;
+            document.getElementById('score-safety').textContent = `${results.safety} / 100`;
+            document.getElementById('score-rules').textContent = `${results.rules} / 100`;
+            document.getElementById('score-punctuality').textContent = `${results.punctuality} / 100`;
+            document.getElementById('score-total').textContent = `${results.total} / 100`;
+            document.getElementById('summary-time').textContent = `${Math.round(tripTimeSec)}s`;
+            document.getElementById('summary-target').textContent = `${CONFIG.trip.targetTimeMinSec}s - ${CONFIG.trip.targetTimeMaxSec}s`;
+            this.els.modal.classList.remove('hidden');
+            this.els.modal.classList.add('flex');
+        }
+    }
+
+    /**
+     * ========================================================================
+     * 10. Scene Setup & Main Game Loop
+     * ========================================================================
+     */
+    function buildEnvironment(scene, road) {
+        // Flat green terrain
+        const ground = new THREE.Mesh(
+            new THREE.PlaneGeometry(1200, 1200),
+            new THREE.MeshLambertMaterial({ color: 0x4d7c0f })
+        );
+        ground.rotation.x = -Math.PI / 2;
+        scene.add(ground);
+
+        // Low-poly trees & buildings (shared geometries for mobile FPS)
+        const trunkGeo = new THREE.CylinderGeometry(0.25, 0.35, 2.2, 6);
+        const trunkMat = new THREE.MeshLambertMaterial({ color: 0x78350f });
+        const foliageGeo = new THREE.ConeGeometry(1.8, 4.5, 6);
+        const foliageMat = new THREE.MeshLambertMaterial({ color: 0x15803d });
+        const bldgGeo = new THREE.BoxGeometry(10, 12, 10);
+        const bldgMat = new THREE.MeshLambertMaterial({ color: 0xcbd5e1 });
+
+        for (let i = 0; i < 65; i++) {
+            const x = (Math.random() - 0.3) * 340;
+            const z = (Math.random() - 0.5) * 320;
+            const pos = new THREE.Vector3(x, 0, z);
+            if (road.getDistanceToRoad(pos).distance < 13) continue;
+
+            if (i % 4 === 0) {
+                const b = new THREE.Mesh(bldgGeo, bldgMat);
+                b.scale.y = 0.6 + Math.random() * 1.4;
+                b.position.set(x, 6 * b.scale.y, z);
+                scene.add(b);
+            } else {
+                const tree = new THREE.Group();
+                const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+                trunk.position.y = 1.1;
+                const crown = new THREE.Mesh(foliageGeo, foliageMat);
+                crown.position.y = 3.8;
+                tree.add(trunk, crown);
+                tree.position.set(x, 0, z);
+                scene.add(tree);
+            }
+        }
+    }
+
+    window.onload = function() {
+        const container = document.getElementById('game-canvas-container');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x87CEEB);
+        scene.fog = new THREE.Fog(0x87CEEB, 90, 320);
+
+        const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.2, 500);
+        const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5)); // Capped for mobile FPS
+        container.appendChild(renderer.domElement);
+
+        // Simple mobile-friendly lighting (Ambient + Directional)
+        scene.add(new THREE.AmbientLight(0xffffff, 0.72));
+        const sun = new THREE.DirectionalLight(0xfffbeb, 0.85);
+        sun.position.set(60, 120, 40);
+        scene.add(sun);
+
+        // Initialize modules
+        const road = new RoadNetwork(scene);
+        buildEnvironment(scene, road);
+
+        const startData = road.getPointAndTangent(0.0);
+        const bus = new BusPhysics(scene, startData.pos, startData.tan);
+        const input = new InputManager();
+        const camCtrl = new CameraController(camera);
+        const traffic = new TrafficManager(scene, road);
+        const net = new NetworkingStub();
+
+        let ui;
+        const scoring = new ScoringEngine((reason, penalty) => {
+            if (ui) ui.showPenaltyToast(reason, penalty);
+        });
+
+        let tripTimeSec = 0;
+        let tripFinished = false;
+
+        const resetGame = () => {
+            bus.reset(startData.pos, startData.tan);
+            scoring.reset();
+            tripTimeSec = 0;
+            tripFinished = false;
+        };
+
+        ui = new UIController(resetGame);
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // Main Game Loop
+        let lastTime = performance.now();
+        function animate(now) {
+            requestAnimationFrame(animate);
+            const dt = Math.min(0.05, (now - lastTime) / 1000);
+            lastTime = now;
+
+            if (!tripFinished) {
+                input.update(dt);
+                if (input.consumeCameraToggle()) camCtrl.toggleMode();
+
+                bus.update(dt, input);
+                tripTimeSec += dt;
+
+                const roadCheck = road.getDistanceToRoad(bus.pos);
+                const trafficInfo = traffic.update(dt, bus.pos);
+
+                if (trafficInfo.collided) {
+                    scoring.triggerEvent('safety', 'Vehicle Collision', 20, 2.5);
+                }
+
+                scoring.evaluateFrame(bus, roadCheck.distance, trafficInfo.lightState, trafficInfo.nearLight);
+
+                // Remaining distance to destination arch
+                const remainingT = CONFIG.trip.destinationLapFraction - roadCheck.t;
+                const distRemainingM = remainingT > 0 ? remainingT * road.totalLength : 0;
+
+                // Check trip completion (crossed destination arch after driving most of loop)
+                if (roadCheck.t >= CONFIG.trip.destinationLapFraction && roadCheck.t < CONFIG.trip.destinationLapFraction + 0.08 && tripTimeSec > 10) {
+                    tripFinished = true;
+                    const results = scoring.finalize(tripTimeSec);
+                    ui.showSummary(results, tripTimeSec);
+                }
+
+                ui.updateHUD(bus, tripTimeSec, distRemainingM, scoring, trafficInfo.lightState, trafficInfo.distToLight);
+                net.sendBusState(bus.pos, bus.heading, bus.speed, input.steer);
+            }
+
+            camCtrl.update(dt, bus);
+            renderer.render(scene, camera);
+        }
+
+        requestAnimationFrame(animate);
+    };
+    </script>
+</body>
+</html>
+```
