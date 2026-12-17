@@ -1,0 +1,56 @@
+name: Unpack src and tests zip
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "src.zip"
+      - "tests.zip"
+
+permissions:
+  contents: write
+
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Unpack archives if present
+        run: |
+          if [ -f src.zip ]; then
+            mkdir -p src
+            unzip -q -o src.zip -d src
+            if [ -d src/src ] && [ -z "$(ls -A src/src 2>/dev/null)" ]; then
+              rmdir src/src
+            elif [ -d src/src ]; then
+              cp -rn src/src/. src/
+              rm -rf src/src
+            fi
+            rm -f src.zip
+          fi
+
+          if [ -f tests.zip ]; then
+            mkdir -p tests
+            unzip -q -o tests.zip -d tests
+            if [ -d tests/tests ] && [ -z "$(ls -A tests/tests 2>/dev/null)" ]; then
+              rmdir tests/tests
+            elif [ -d tests/tests ]; then
+              cp -rn tests/tests/. tests/
+              rm -rf tests/tests
+            fi
+            rm -f tests.zip
+          fi
+
+      - name: Commit and push unpacked files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if ! git diff --staged --quiet; then
+            git commit -m "Unpack src.zip and tests.zip"
+            git push
+          fi
