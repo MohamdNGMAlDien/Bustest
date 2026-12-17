@@ -1,0 +1,19 @@
+{
+  "name": "bus-sim",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Comfort-based bus driving simulation (Phase 1: offline single-player)",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "vite build",
+    "preview": "vite preview --host",
+    "test": "node --test tests/simulation.test.js"
+  },
+  "dependencies": {
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "vite": "^5.4.0"
+  }
+}
