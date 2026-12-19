@@ -50,6 +50,7 @@ same Wi-Fi. Hold the phone in landscape.
 6. **Trip system** – start terminal, destination bay, target time, passengers, timer, distance remaining. → `src/trip/trip.js`
 7. **Scoring** – Comfort, Safety, Traffic rules, Punctuality, with a breakdown screen at the end. → `src/scoring/`
 8. **AI traffic** – a few cars that follow lanes, keep a safe gap, slow for curves and stop at red lights. → `src/traffic/aiTraffic.js`
+9. **Fuel and money** – diesel burn depends on how you drive; each trip pays a fare plus performance bonuses minus costs; cash and reputation are saved. → `src/vehicle/fuel.js`, `src/economy/`
 
 ---
 
@@ -61,11 +62,13 @@ src/
     vehicleConfig.js   ← ALL bus tuning (mass, torque curve, gears, suspension, tires, brakes). Heavily commented.
     scoringConfig.js   ← every scoring threshold, penalty and weight
     gameConfig.js      ← trip rules, traffic, input feel, camera feel
+    economyConfig.js   ← fares, bonuses, fuel price, repair costs, contracts
   physics/
     busPhysics.js      ← the bus driving model (pure logic, no graphics)
     collisions.js      ← bus vs AI-car collisions
   vehicle/
     drivetrain.js      ← engine + automatic gearbox
+    fuel.js            ← fuel tank: burn rate from pedal and rpm
   road/
     road.js            ← Road + RoadNetwork: spline, lanes, projection, speed limits
     trackLoop.js       ← the test road as plain data (copy this to make new maps)
@@ -76,6 +79,9 @@ src/
     events.js          ← the list of score event types + recorder
     ruleMonitor.js     ← watches stop lines / lights and records violations
     scoreCalculator.js ← events in → score breakdown out (pure & deterministic)
+  economy/
+    earnings.js        ← events + score in → trip money out (pure & deterministic, like the score)
+    profile.js         ← saved cash / reputation / trip count (browser storage)
   traffic/
     aiTraffic.js       ← AI cars (Intelligent Driver Model)
   game/
@@ -140,6 +146,30 @@ Stars: 90+ = 5★ "Professional driver", 75+ = 4★, 60+ = 3★, 40+ = 2★.
 
 ---
 
+## Fuel and money
+
+**Points and cash are separate.** Points (the 0-100 score and your reputation) measure *how well* you drove.
+Cash is what the trip earned minus what it cost. Everything is tuned in `src/config/economyConfig.js`.
+
+```
+trip profit = fare − office share + performance bonuses − costs you pay yourself
+fare        = base + per-km × route length + per-passenger × passengers   (×0.6 if you overshoot the bay)
+bonuses     = comfort + safety + rules + punctuality (+ a clean-trip bonus). Only paid when you reach the bay.
+```
+
+* **Fuel** (`VEHICLE.fuel`): burn = idle + load × pedal × rpm. Lifting off the gas while rolling nearly stops the
+  fuel flow, so anticipating traffic uses visibly less diesel. If the tank ever runs dry the engine cuts out.
+  The HUD shows the litres used so far.
+* **Contracts**: you start on the *port office contract* (the safety net): the office pays fuel and routine wear and keeps
+  20 % of the fare; crash repairs are always yours, so safe driving is worth money. The *owner* contract (you pay
+  everything, keep everything) is already defined for the day you can buy your own bus, but is not selectable yet.
+* **Saved progress**: cash, reputation and trip count live in the browser (`localStorage`). Cash never goes below zero.
+  Clear your browser data to start over.
+* **Verifiable**: the simulation writes the litres burnt into the `SAMPLE` events, and `calculateEarnings()` is a pure
+  function of the events, so the Phase 2 server can recompute the money the same way it recomputes the score.
+
+---
+
 ## Making a new road
 
 Copy `src/road/trackLoop.js`, change the control points, lanes, speed zones, signs and places, and pass it to `new Road(data)`.
@@ -162,6 +192,7 @@ several roads; junctions between roads are the main thing still to build.
   - Queues for solo / 2-player / 4-player teams, rooms up to 50 players, everyone spawns at the same terminal.
   - Accounts, scores and leaderboards (Supabase or Firebase); team score that rewards cooperation.
 - [ ] **Phase 4 – Economy and radio**
+  - [x] Started offline: fuel, fares, bonuses, repair costs, saved cash and reputation (see *Fuel and money*).
   - In-game currency only: earn from trips, buy newer buses (new `VEHICLE` config files) and upgrades.
   - Radio: team channel and nearby channel, quick presets first (`RADIO_PRESETS`), then text, voice later.
 

@@ -8,7 +8,7 @@
     "dev": "vite --host",
     "build": "vite build",
     "preview": "vite preview --host",
-    "test": "node --test tests/simulation.test.js"
+    "test": "node --test tests/simulation.test.js tests/economy.test.js"
   },
   "dependencies": {
     "three": "^0.170.0"

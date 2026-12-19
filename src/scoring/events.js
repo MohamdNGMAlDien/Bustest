@@ -4,7 +4,7 @@
 
 export const EV = {
   TRIP_START: 'TRIP_START', // { t, target, passengers }
-  SAMPLE: 'SAMPLE', // { t, dt, ax, ay, speed, limit, offroad, wrongLane }  every 0.1 s
+  SAMPLE: 'SAMPLE', // { t, dt, ax, ay, speed, limit, offroad, wrongLane, fuel }  every 0.1 s (fuel = litres burnt so far)
   COLLISION: 'COLLISION', // { t, speed, other }
   RED_LIGHT: 'RED_LIGHT', // { t, sign }
   STOP_SIGN: 'STOP_SIGN', // { t, sign }
@@ -38,6 +38,7 @@ export class ScoreRecorder {
         limit: data.limit,
         offroad: !!data.offroad,
         wrongLane: !!data.wrongLane,
+        fuel: round(data.fuel ?? 0, 4),
       });
     }
   }

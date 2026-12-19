@@ -28,6 +28,7 @@ export class Hud {
       <div class="panel info">
         <div>Distance <b data-k="dist">0</b> m</div>
         <div>Passengers <b data-k="pax">0</b></div>
+        <div>Fuel used <b data-k="fuel">0.0</b> L</div>
       </div>
       <div class="panel score">
         <div class="l">SCORE</div><div class="n" data-k="score">100</div>
@@ -91,6 +92,7 @@ export class Hud {
     this.q.time.style.color = trip.time > trip.targetTime * 1.1 ? '#ff5a4f' : '';
     this._t('dist', String(Math.round(trip.distanceRemaining)));
     this._t('pax', String(trip.passengers));
+    this._t('fuel', sim.fuel.used.toFixed(1));
     const frac = trip.distance ? 1 - trip.distanceRemaining / trip.distance : 0;
     this.q.progress.style.width = `${Math.min(100, Math.max(0, frac * 100))}%`;
 
@@ -105,6 +107,7 @@ export class Hud {
     // banner messages
     let banner = '';
     if (trip.state === 'ready') banner = 'Press <b>GAS</b> (or ↑ / W) to depart. The clock starts when you move.';
+    else if (sim.fuel.empty) banner = '⛽ <b>Out of fuel!</b> The engine has cut out.';
     else if (sim.offroad) banner = '⚠ You left the road!';
     else if (sim.wrongLane) banner = '⚠ Wrong side of the road';
     else if (trip.state === 'driving' && trip.distanceRemaining < 120) banner = 'Stop in the <b>green bay</b> on the right.';

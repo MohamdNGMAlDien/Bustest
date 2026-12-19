@@ -20,6 +20,7 @@ import { TouchControls } from '../ui/touchControls.js';
 import { Hud } from '../ui/hud.js';
 import { Screens } from '../ui/screens.js';
 import { createNetworkClient } from '../net/networkClient.js';
+import { Profile } from '../economy/profile.js';
 
 export class Game {
   constructor(canvas, uiRoot) {
@@ -34,6 +35,7 @@ export class Game {
     // ---- simulation (no graphics) ----
     this.road = new Road(TRACK_LOOP);
     this.sim = new Simulation({ road: this.road, vehicleCfg: VEHICLE, scoringCfg: SCORING, seed: 1, trafficCount: TRAFFIC.count });
+    this.profile = new Profile(); // saved cash / reputation (browser storage)
 
     // ---- renderer ----
     const isMobile = matchMedia('(pointer: coarse)').matches;
@@ -117,6 +119,7 @@ export class Game {
     this.hud.reset();
     this.screens.menu({
       onStart: () => this.startTrip(),
+      profile: this.profile,
       tiltSupported: typeof DeviceMotionEvent !== 'undefined' && matchMedia('(pointer: coarse)').matches,
       onToggleTilt: async () => {
         if (this.tilt.active) {
@@ -163,8 +166,12 @@ export class Game {
     this.mode = 'results';
     this.setPlayingUI(false);
     const result = this.sim.lastResult || this.sim.computeScore();
+    const earnings = this.sim.lastEarnings || this.sim.computeEarnings(result);
+    this.profile.applyTrip(earnings, result); // showResults runs once per finished trip
     this.net.sendScoreEvents(this.sim.events);
     this.screens.results(result, this.sim.trip, {
+      earnings,
+      profile: this.profile,
       onAgain: () => this.startTrip(),
       onMenu: () => this.showMenu(),
     });
