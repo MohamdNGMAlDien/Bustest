@@ -29,13 +29,25 @@ export class Screens {
     return d;
   }
 
-  menu({ onStart, onToggleTilt, tiltSupported, profile }) {
+  menu({ onStart, onToggleTilt, tiltSupported, profile, routes = [], selectedRoute, onSelectRoute }) {
     const d = this._show(`
       <h1>🚌 Bus Driver Simulator</h1>
       <p>Drive like a professional: <b>smooth, safe, law-abiding and on time</b>. Speed does not win here.</p>
       ${
         profile
           ? `<div class="wallet"><span>💰 Cash <b>${money(profile.cash)}</b></span><span>⭐ Reputation <b>${Math.round(profile.reputation)}</b></span><span>🚌 Trips <b>${profile.trips}</b></span></div>`
+          : ''
+      }
+      ${
+        routes.length > 1
+          ? `<div class="routes"><b>Route</b>${routes
+              .map(
+                (r) => `<label class="route${r.id === selectedRoute ? ' on' : ''}">
+                  <input type="radio" name="route" value="${r.id}"${r.id === selectedRoute ? ' checked' : ''}>
+                  <span><b>${r.name}</b><small>${r.blurb}</small><small>${r.km.toFixed(1)} km · target ${mmss(r.targetSeconds)}</small></span>
+                </label>`
+              )
+              .join('')}</div>`
           : ''
       }
       <div class="help">
@@ -48,6 +60,7 @@ export class Screens {
         ${tiltSupported ? '<button class="btn" data-a="tilt">Tilt steering: off</button>' : ''}
       </div>`);
     d.querySelector('[data-a=start]').onclick = onStart;
+    d.querySelectorAll('input[name=route]').forEach((el) => (el.onchange = () => onSelectRoute && onSelectRoute(el.value)));
     const t = d.querySelector('[data-a=tilt]');
     if (t) {
       t.onclick = async () => {

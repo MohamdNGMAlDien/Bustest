@@ -173,6 +173,8 @@ bonuses     = comfort + safety + rules + punctuality (+ a clean-trip bonus). Onl
 ## Making a new road
 
 Copy `src/road/trackLoop.js`, change the control points, lanes, speed zones, signs and places, and pass it to `new Road(data)`.
+Then add it to the list in `src/road/routes.js`: that list is what the menu shows. A route is a road plus its start and
+destination places, so a new route can also reuse an existing road with a different destination (the short route does).
 Positions along the road are measured in metres from the first control point (`s`). A real-map importer
 (for example from OpenStreetMap) only needs to output this same structure. `RoadNetwork` already holds
 several roads; junctions between roads are the main thing still to build.
