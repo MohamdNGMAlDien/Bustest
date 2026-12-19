@@ -12,13 +12,18 @@ import { Trip } from '../trip/trip.js';
 import { RuleMonitor } from '../scoring/ruleMonitor.js';
 import { ScoreRecorder } from '../scoring/events.js';
 import { calculateScore } from '../scoring/scoreCalculator.js';
+import { calculateEarnings } from '../economy/earnings.js';
+import { FuelTank } from '../vehicle/fuel.js';
+import { ECONOMY } from '../config/economyConfig.js';
 import { TRIP, SIM } from '../config/gameConfig.js';
 
 export class Simulation {
-  constructor({ road, vehicleCfg, scoringCfg, seed = 1, trafficCount }) {
+  constructor({ road, vehicleCfg, scoringCfg, economyCfg = ECONOMY, contract = 'office', seed = 1, trafficCount }) {
     this.road = road;
     this.vehicleCfg = vehicleCfg;
     this.scoringCfg = scoringCfg;
+    this.economyCfg = economyCfg;
+    this.contract = contract;
     this.seed = seed;
     this.trafficCount = trafficCount;
     this.controls = { steer: 0, throttle: 0, brake: 0, reverse: false };
@@ -34,6 +39,7 @@ export class Simulation {
     this.clock = 0; // total seconds since reset
     this.trip = new Trip(road, { seed });
     this.physics.setPassengers(this.trip.passengers);
+    this.fuel = new FuelTank(this.vehicleCfg.fuel, this.vehicleCfg.engine.maxRpm); // every trip starts with a full tank
 
     // spawn in the right lane at the start terminal, facing along the road
     const sp = this.trip.start.s;
@@ -51,6 +57,7 @@ export class Simulation {
     this.wrongLane = false;
     this.speedLimit = road.speedLimitAt(sp);
     this.lastResult = null;
+    this.lastEarnings = null;
     this.eventsThisStep = [];
   }
 
@@ -65,6 +72,11 @@ export class Simulation {
   /** Recompute the final score from the event list (same call a server would make). */
   computeScore() {
     return calculateScore(this.recorder.events, this.scoringCfg);
+  }
+
+  /** Money for the trip, recomputed from the event list (the server can make the same call). */
+  computeEarnings(score = this.computeScore()) {
+    return calculateEarnings({ events: this.recorder.events, score, distance: this.trip.distance, contract: this.contract }, this.economyCfg);
   }
 
   /** Advance the world by dt seconds (use a fixed dt, e.g. 1/60). */
@@ -88,8 +100,10 @@ export class Simulation {
     this.speedLimit = road.speedLimitAt(pos.s);
 
     // after the trip has ended the bus is held still by the brakes
-    const c = this.finished ? { steer: 0, throttle: 0, brake: 1, reverse: false } : this.controls;
+    let c = this.finished ? { steer: 0, throttle: 0, brake: 1, reverse: false } : this.controls;
+    if (this.fuel.empty) c = { ...c, throttle: 0 }; // out of diesel: the engine cuts out
     this.physics.step(dt, c, this.surface);
+    if (this.trip.state === 'driving') this.fuel.update(dt, { throttle: s.throttleApplied, rpm: s.rpm, speed: s.u });
 
     // ---- traffic ----
     this.traffic.update(dt, this.clock, { s: pos.s, lat: pos.lat, speed: s.u });
@@ -109,9 +123,13 @@ export class Simulation {
         limit: this.speedLimit,
         offroad: this.offroad,
         wrongLane: this.wrongLane,
+        fuel: this.fuel.used,
       });
     }
-    if (!wasFinished && this.finished) this.lastResult = this.computeScore();
+    if (!wasFinished && this.finished) {
+      this.lastResult = this.computeScore();
+      this.lastEarnings = this.computeEarnings(this.lastResult);
+    }
   }
 }
 

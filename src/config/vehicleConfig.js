@@ -130,6 +130,18 @@ export const VEHICLE = {
   },
 
   // ---------------------------------------------------------------------------------
+  // FUEL - how much diesel the bus holds and how fast it burns it (see src/vehicle/fuel.js)
+  // Flow (litres/hour) = idle + load × pedal × (rpm / max rpm).  Lifting off the gas while rolling
+  // cuts most of the fuel, so smooth, anticipating driving uses visibly less diesel.
+  // ---------------------------------------------------------------------------------
+  fuel: {
+    tankCapacity: 200, // litres. A full tank is far more than one city trip needs (long routes come later).
+    idleLitresPerHour: 4, // engine running, bus standing still. ↑ = waiting at lights costs more.
+    loadLitresPerHour: 45, // extra at full pedal and max rpm. ↑ = thirstier bus.
+    coastingFactor: 0.15, // fraction of idle fuel burnt while rolling with the pedal released (fuel cut-off). ↓ = coasting is cheaper.
+  },
+
+  // ---------------------------------------------------------------------------------
   // PHYSICS SOLVER
   // ---------------------------------------------------------------------------------
   solver: {
