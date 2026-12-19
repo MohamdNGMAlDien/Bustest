@@ -79,6 +79,11 @@ html, body { margin:0; height:100%; overflow:hidden; background:#0f1720; color:v
 .cat small { opacity:.75; font-size:12.5px; line-height:1.4; display:block; }
 .wallet { display:flex; gap:18px; flex-wrap:wrap; background:#0003; border-radius:10px; padding:8px 12px; margin:10px 0; font-size:14px; }
 .wallet b { font-size:18px; font-variant-numeric: tabular-nums; }
+.routes { display:flex; flex-direction:column; gap:6px; margin:10px 0; font-size:14px; }
+.route { display:flex; gap:10px; align-items:flex-start; background:#0003; border:2px solid transparent; border-radius:10px; padding:8px 10px; cursor:pointer; }
+.route.on { border-color:var(--accent, #f5c32c); }
+.route input { margin-top:4px; accent-color:#f5c32c; }
+.route small { display:block; opacity:.7; font-size:12.5px; }
 .money { margin:14px 0 4px; border-top:1px solid #ffffff22; padding-top:10px; }
 .money h3 { margin:0 0 6px; font-size:17px; }
 .money .ln { display:flex; justify-content:space-between; gap:12px; font-size:14px; padding:2px 0; font-variant-numeric: tabular-nums; }

@@ -6,7 +6,7 @@
 
 import * as THREE from 'three';
 import { Road } from '../road/road.js';
-import { TRACK_LOOP } from '../road/trackLoop.js';
+import { getRoute, routeSummaries } from '../road/routes.js';
 import { VEHICLE } from '../config/vehicleConfig.js';
 import { SCORING } from '../config/scoringConfig.js';
 import { SIM, TRAFFIC } from '../config/gameConfig.js';
@@ -33,9 +33,10 @@ export class Game {
     this.tick = 0;
 
     // ---- simulation (no graphics) ----
-    this.road = new Road(TRACK_LOOP);
+    this.profile = new Profile(); // saved cash / reputation / chosen route (browser storage)
+    this.route = getRoute(this.profile.routeId);
+    this.road = new Road(this.route.road);
     this.sim = new Simulation({ road: this.road, vehicleCfg: VEHICLE, scoringCfg: SCORING, seed: 1, trafficCount: TRAFFIC.count });
-    this.profile = new Profile(); // saved cash / reputation (browser storage)
 
     // ---- renderer ----
     const isMobile = matchMedia('(pointer: coarse)').matches;
@@ -120,6 +121,14 @@ export class Game {
     this.screens.menu({
       onStart: () => this.startTrip(),
       profile: this.profile,
+      routes: routeSummaries(),
+      selectedRoute: this.route.id,
+      // The world is built once for one road, so a new route is loaded by restarting the page (the choice is saved).
+      onSelectRoute: (id) => {
+        if (id === this.route.id) return;
+        this.profile.setRoute(id);
+        location.reload();
+      },
       tiltSupported: typeof DeviceMotionEvent !== 'undefined' && matchMedia('(pointer: coarse)').matches,
       onToggleTilt: async () => {
         if (this.tilt.active) {

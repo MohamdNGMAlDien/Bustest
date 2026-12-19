@@ -3,6 +3,7 @@
 // pass any object with getItem/setItem as `storage`.
 
 import { ECONOMY } from '../config/economyConfig.js';
+import { DEFAULT_ROUTE_ID } from '../road/routes.js';
 
 const KEY = 'bus-sim-profile-v1';
 
@@ -27,6 +28,7 @@ export class Profile {
     this.reputation = 0; // sum of trip scores: measures professionalism, cannot be spent
     this.trips = 0;
     this.bestScore = 0;
+    this.routeId = DEFAULT_ROUTE_ID; // the route picked in the menu
     this.load();
   }
 
@@ -39,6 +41,7 @@ export class Profile {
       this.reputation = Math.max(0, num(d.reputation, 0));
       this.trips = Math.max(0, Math.floor(num(d.trips, 0)));
       this.bestScore = Math.max(0, num(d.bestScore, 0));
+      if (typeof d.routeId === 'string') this.routeId = d.routeId;
     } catch {
       /* corrupt save: keep defaults */
     }
@@ -46,10 +49,15 @@ export class Profile {
 
   save() {
     try {
-      this.storage.setItem(KEY, JSON.stringify({ cash: this.cash, reputation: this.reputation, trips: this.trips, bestScore: this.bestScore }));
+      this.storage.setItem(KEY, JSON.stringify({ cash: this.cash, reputation: this.reputation, trips: this.trips, bestScore: this.bestScore, routeId: this.routeId }));
     } catch {
       /* storage full or blocked: the game still works, progress just is not kept */
     }
+  }
+
+  setRoute(id) {
+    this.routeId = id;
+    this.save();
   }
 
   /**
